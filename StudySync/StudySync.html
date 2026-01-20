@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StudySync - Signup & Assignment Tracker (SMS Removed)</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background-image: url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1470&q=80');
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+    margin: 0; padding: 0; min-height: 100vh; color: #fff;
+  }
+  body::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: -1; }
+  header { background-color: rgba(74, 144, 226, 0.85); color: white; padding: 15px; text-align: center; }
+  .container {
+    max-width: 600px; margin: 20px auto; background: rgba(255,255,255,0.95);
+    padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); color: #333;
+  }
+  h2 { text-align: center; color: #333; }
+  input, button {
+    padding: 10px; margin: 5px 0; border-radius: 5px; border: 1px solid #ccc; font-size: 14px;
+  }
+  input[type="text"], input[type="date"], input[type="email"], input[type="password"], input[type="number"] {
+    width: calc(100% - 22px);
+  }
+  button { background-color: #4A90E2; color: white; cursor: pointer; border: none; width: 100%; }
+  button:hover { background-color: #357ABD; }
+  ul { list-style: none; padding: 0; }
+  li {
+    background: #f9f9f9; margin: 8px 0; padding: 10px; border-radius: 5px; display: flex; flex-direction: column; color: #333;
+  }
+  li.completed { text-decoration: line-through; color: gray; }
+  .task-header { display: flex; justify-content: space-between; align-items: center; }
+  .task-name { font-weight: bold; font-size: 1.1em; }
+  .task-dates { font-size: 0.9em; color: #666; margin-top: 4px; }
+  .task-status { margin-top: 5px; font-weight: bold; }
+  .task-buttons { margin-top: 8px; display: flex; gap: 8px; }
+  .task-buttons button { padding: 5px 10px; width: auto; }
+  .delete-btn { background: red; color: white; border: none; cursor: pointer; border-radius: 3px; }
+  .hidden { display: none; }
+  .stats { display: flex; justify-content: space-around; margin: 20px 0; }
+  .stat { background: #4A90E2; color: white; padding: 15px 25px; border-radius: 8px; flex: 1; margin: 0 10px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.15); }
+  .stat h3 { margin: 0; font-size: 2em; }
+  .stat p { margin: 5px 0 0 0; font-weight: bold; }
+  #logoutBtn { background: #e94e4e; border: none; color: white; padding: 12px; border-radius: 5px; cursor: pointer; width: 200px; display: block; margin: 20px auto; }
+  #logoutBtn:hover { background: #d03d3d; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>StudySync</h1>
+  <p>Your Time Management & Assignment Tracker</p>
+</header>
+
+<!-- Signup / Login -->
+<div class="container" id="authContainer">
+  <h2>Sign Up / Login</h2>
+  <input type="text" id="signupName" placeholder="Enter your name" />
+  <input type="email" id="signupEmail" placeholder="Enter your email" />
+  <input type="password" id="signupPassword" placeholder="Enter your password" />
+  <button type="button" id="signupBtn">Sign Up</button>
+  <button type="button" id="loginBtn">Login</button>
+</div>
+
+<!-- Task Manager -->
+<div class="container hidden" id="taskManagerContainer">
+  <h2>Add New Assignment</h2>
+  <input type="text" id="taskName" placeholder="Assignment name" />
+  <label for="taskStartDate">Start Date:</label>
+  <input type="date" id="taskStartDate" />
+  <label for="taskEndDate">End Date:</label>
+  <input type="date" id="taskEndDate" />
+  <label for="taskHours">Total Hours Required:</label>
+  <input type="number" id="taskHours" placeholder="e.g. 20" min="1" />
+  <button type="button" id="addTaskBtn">Save Assignment</button>
+
+  <h2>Your Assignments</h2>
+  <ul id="taskList"></ul>
+
+  <div class="stats">
+    <div class="stat"><h3 id="totalCount">0</h3><p>Total</p></div>
+    <div class="stat" style="background:#5cb85c;"><h3 id="completedCount">0</h3><p>Completed</p></div>
+    <div class="stat" style="background:#f0ad4e;"><h3 id="pendingCount">0</h3><p>Pending</p></div>
+  </div>
+</div>
+
+<button id="logoutBtn" class="hidden">Logout</button>
+
+<script>
+// ===== Storage =====
+function getUsers(){ return JSON.parse(localStorage.getItem("users")) || []; }
+function saveUsers(users){ localStorage.setItem("users", JSON.stringify(users)); }
+function getCurrentUser(){ return JSON.parse(localStorage.getItem("currentUser")); }
+function setCurrentUser(user){ localStorage.setItem("currentUser", JSON.stringify(user)); }
+function clearCurrentUser(){ localStorage.removeItem("currentUser"); }
+
+function getTasks(){
+  const user=getCurrentUser();
+  return user ? JSON.parse(localStorage.getItem(`tasks_${user.email}`))||[]:[]; 
+}
+function saveTasks(tasks){
+  const user=getCurrentUser();
+  if(user) localStorage.setItem(`tasks_${user.email}`,JSON.stringify(tasks));
+}
+
+// ===== DOM =====
+const authContainer=document.getElementById("authContainer");
+const signupBtn=document.getElementById("signupBtn");
+const loginBtn=document.getElementById("loginBtn");
+const signupNameInput=document.getElementById("signupName");
+const signupEmailInput=document.getElementById("signupEmail");
+const signupPasswordInput=document.getElementById("signupPassword");
+
+const taskManagerContainer=document.getElementById("taskManagerContainer");
+const taskNameInput=document.getElementById("taskName");
+const taskStartDateInput=document.getElementById("taskStartDate");
+const taskEndDateInput=document.getElementById("taskEndDate");
+const taskHoursInput=document.getElementById("taskHours");
+const addTaskBtn=document.getElementById("addTaskBtn");
+const taskList=document.getElementById("taskList");
+
+const totalCountEl=document.getElementById("totalCount");
+const completedCountEl=document.getElementById("completedCount");
+const pendingCountEl=document.getElementById("pendingCount");
+const logoutBtn=document.getElementById("logoutBtn");
+
+// ===== UI helpers =====
+function showTaskManager(){ authContainer.classList.add("hidden"); taskManagerContainer.classList.remove("hidden"); logoutBtn.classList.remove("hidden"); }
+function showAuth(){ taskManagerContainer.classList.add("hidden"); logoutBtn.classList.add("hidden"); authContainer.classList.remove("hidden"); }
+
+// ===== Tasks =====
+function loadTasks(){
+  const tasks=getTasks(); taskList.innerHTML="";
+  const now=new Date();
+
+  tasks.forEach((task,index)=>{
+    const li=document.createElement("li");
+    li.className=task.completed?"completed":"";
+
+    const start=new Date(task.startDate);
+    const end=new Date(task.endDate);
+
+    const daysToStart=Math.ceil((start - now)/(1000*60*60*24));
+    const daysToEnd=Math.ceil((end - now)/(1000*60*60*24));
+    const totalDays=Math.ceil((end - start)/(1000*60*60*24));
+
+    const workDays = Math.max(totalDays - 1, 1);
+
+    let statusText="";
+    if(task.completed){
+      statusText="Completed";
+    } else if(now < start){
+      statusText=`Pending – starts in ${Math.max(daysToStart,0)} day(s). Plan: ${(task.totalHours/workDays).toFixed(2)} h/day`;
+    } else if(now >= start && now <= end){
+      const remainingDays = Math.max(daysToEnd - 1, 1);
+      const daily = (task.totalHours / remainingDays).toFixed(2);
+      statusText=`In Progress – ${Math.max(daysToEnd,0)} day(s) left. Work ~${daily} h/day to finish early`;
+    } else {
+      statusText=`Overdue by ${Math.abs(daysToEnd)} day(s)`;
+    }
+
+    li.innerHTML=`
+      <div class="task-header">
+        <span class="task-name">${task.name}</span>
+        <div class="task-buttons">
+          <button onclick="toggleComplete(${index})" title="Mark Complete / Undo">${task.completed?"↺":"✔"}</button>
+          <button class="delete-btn" onclick="deleteTask(${index})" title="Delete Task">✖</button>
+        </div>
+      </div>
+      <div class="task-dates">Start: ${task.startDate} | End: ${task.endDate} | Total Hours: ${task.totalHours}</div>
+      <div class="task-status">${statusText}</div>
+    `;
+    taskList.appendChild(li);
+  });
+
+  updateStats();
+}
+
+function updateStats(){
+  const tasks=getTasks();
+  totalCountEl.textContent=tasks.length;
+  completedCountEl.textContent=tasks.filter(t=>t.completed).length;
+  pendingCountEl.textContent=tasks.filter(t=>!t.completed).length;
+}
+
+window.toggleComplete=function(index){
+  const tasks=getTasks(); if(!tasks[index]) return;
+  tasks[index].completed=!tasks[index].completed;
+  saveTasks(tasks); loadTasks();
+};
+
+window.deleteTask=function(index){
+  const tasks=getTasks(); tasks.splice(index,1);
+  saveTasks(tasks); loadTasks();
+};
+
+// Add Task
+addTaskBtn.addEventListener("click", ()=>{
+  const name=taskNameInput.value.trim();
+  const startDate=taskStartDateInput.value;
+  const endDate=taskEndDateInput.value;
+  const totalHours=parseFloat(taskHoursInput.value);
+
+  if(!name || !startDate || !endDate || isNaN(totalHours) || totalHours<=0){
+    alert("Please fill all fields (including a valid number of hours).");
+    return;
+  }
+  if(new Date(startDate) > new Date(endDate)){
+    alert("Start date cannot be after end date.");
+    return;
+  }
+
+  const tasks=getTasks();
+  tasks.push({ name, startDate, endDate, totalHours, completed:false });
+  saveTasks(tasks);
+
+  taskNameInput.value="";
+  taskStartDateInput.value="";
+  taskEndDateInput.value="";
+  taskHoursInput.value="";
+
+  loadTasks();
+});
+
+// ===== Auth =====
+signupBtn.addEventListener("click", ()=>{
+  const name=signupNameInput.value.trim();
+  const email=signupEmailInput.value.trim().toLowerCase();
+  const password=signupPasswordInput.value;
+
+  if(!name || !email || !password){
+    alert("Fill all fields (name, email, password).");
+    return;
+  }
+
+  const users=getUsers();
+  if(users.some(u=>u.email===email)){
+    alert("Email already registered.");
+    return;
+  }
+
+  users.push({ name, email, password });
+  saveUsers(users);
+
+  alert("Signup successful!");
+});
+
+loginBtn.addEventListener("click", ()=>{
+  const email=signupEmailInput.value.trim().toLowerCase();
+  const password=signupPasswordInput.value;
+
+  const users=getUsers();
+  const user=users.find(u=>u.email===email && u.password===password);
+  if(!user){ alert("Invalid email or password."); return; }
+
+  setCurrentUser(user);
+  showTaskManager();
+  loadTasks();
+});
+
+logoutBtn.addEventListener("click", ()=>{ clearCurrentUser(); showAuth(); });
+
+document.addEventListener("DOMContentLoaded", ()=>{
+  const user=getCurrentUser();
+  if(user){ showTaskManager(); loadTasks(); } else { showAuth(); }
+});
+
+// Check overdue tasks daily (without SMS)
+function checkOverdueTasks() {
+  const tasks = getTasks();
+  const now = new Date();
+
+  tasks.forEach((task,index)=>{
+    const end = new Date(task.endDate);
+
+    if (!task.completed && end < now && !task.overdueNotified) {
+      task.status = "Overdue";
+      task.overdueNotified = true;
+      saveTasks(tasks);
+      loadTasks();
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", checkOverdueTasks);
+addTaskBtn.addEventListener("click", checkOverdueTasks);
+
+</script>
+</body>
+</html>
